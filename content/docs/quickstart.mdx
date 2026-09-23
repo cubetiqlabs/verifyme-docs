@@ -1,0 +1,101 @@
+---
+title: Quickstart
+description: Send and check your first code in five minutes.
+icon: Rocket
+---
+
+<Steps>
+<Step>
+
+### Create a business and a test key
+
+Sign in to the [console](https://verifyme.cubis.tech), create a business, then
+open **API keys** and create a **test** key. It starts with `vm_test_` and is
+shown once — put it in your server's environment:
+
+```bash title=".env"
+VERIFYME_API_KEY=vm_test_...
+```
+
+Test keys never spend credits. See [Testing](/docs/testing).
+
+</Step>
+<Step>
+
+### Install the SDK
+
+```npm
+npm i @cubis/verifyme
+```
+
+Or skip it — every example also shows plain HTTP.
+
+</Step>
+<Step>
+
+### Send a code
+
+<Tabs items={['SDK', 'curl']}>
+<Tab value="SDK">
+
+```ts
+import { Verifyme } from "@cubis/verifyme"
+
+const verifyme = Verifyme.fromEnv() // reads VERIFYME_API_KEY
+
+const { token } = await verifyme.send({
+  target: "+85512345678", // E.164 phone, or an email with provider "email"
+  provider: "sms",
+})
+// Store `token` server-side (session, cache). Never send it to the browser.
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST https://verifyme.cubis.tech/api/v1/verify \
+  -H "x-api-key: $VERIFYME_API_KEY" -H "content-type: application/json" \
+  -d '{"target":"+85512345678","provider":"sms"}'
+# → {"token":"…","exp":1767225600,"trace_id":"…"}
+```
+
+</Tab>
+</Tabs>
+
+No SMS provider yet? In test mode the console shows the message under
+**Verifications**, so you can read the code there.
+
+</Step>
+<Step>
+
+### Check it
+
+<Tabs items={['SDK', 'curl']}>
+<Tab value="SDK">
+
+```ts
+const { success } = await verifyme.check({ token, code: userInput })
+if (success) {
+  // mark the phone as verified
+}
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST https://verifyme.cubis.tech/api/v1/verify/check \
+  -H "x-api-key: $VERIFYME_API_KEY" -H "content-type: application/json" \
+  -d '{"token":"…","code":"1234"}'
+# → 200 {"success":true}  or  400 code is invalid or expired
+```
+
+</Tab>
+</Tabs>
+
+</Step>
+</Steps>
+
+Done. For a ready-made UI instead of your own form, continue with the
+[widget](/docs/widget).

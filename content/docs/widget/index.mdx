@@ -1,0 +1,157 @@
+---
+title: Overview
+description: A hosted, branded code-entry UI — embed it, then redeem the proof on your server.
+---
+
+The widget is the fastest safe integration: Verifyme renders the code form in an
+iframe, sends and resends the code, and hands your page a single-use **proof**.
+Your server redeems the proof to learn who was verified.
+
+```text
+1. Your server  ── createSession (API key) ──▶ Verifyme   → widget_token
+2. Your page    ── <VerifyWidget token> ─────▶ iframe      → proof
+3. Your server  ── redeem(proof) ────────────▶ Verifyme   → verified ✓
+```
+
+## Setup
+
+In **Console → Widget → Setup**, add every site origin that will show the
+widget, e.g. `https://app.example.com` (exact, no wildcards). Test keys also
+accept `http://localhost:*`.
+
+<Steps>
+<Step>
+
+### Create a session (server)
+
+<Tabs items={['SDK', 'curl']}>
+<Tab value="SDK">
+
+```ts title="app/api/verify/start/route.ts"
+import { Verifyme } from "@cubis/verifyme"
+
+const verifyme = Verifyme.fromEnv()
+
+export async function POST(req: Request) {
+  const user = await requireUser(req) // your auth
+  const { phone } = await req.json()
+
+  const session = await verifyme.widget.createSession({
+    target: phone,
+    origin: "https://app.example.com", // must be allowlisted
+    client_reference: user.id, // comes back on redeem
+  })
+
+  await saveForUser(user.id, session.session_id) // keep it server-side
+  return Response.json({ token: session.widget_token }) // only this goes to the page
+}
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST https://verifyme.cubis.tech/api/v1/widget/sessions \
+  -H "x-api-key: $VERIFYME_API_KEY" -H "content-type: application/json" \
+  -d '{"target":"+85512345678","origin":"https://app.example.com","client_reference":"user_123"}'
+# → 201 {"session_id":"…","widget_token":"vw_…","expires_at":…,"trace_id":"…"}
+```
+
+</Tab>
+</Tabs>
+
+Options: `provider` (`sms` default, `email`, `whatsapp`, `telegram`),
+`length` (4–8, default 6), `timeout` (10–300 s, default 300), `template`,
+`callback_url`. The widget token lives 15 minutes.
+
+</Step>
+<Step>
+
+### Show the widget (browser)
+
+<Tabs items={['React', 'Vue', 'HTML']}>
+<Tab value="React">
+
+```tsx
+import { VerifyWidget } from "@cubis/verifyme/react"
+
+<VerifyWidget token={token} onSuccess={({ proof }) => complete(proof)} />
+```
+
+</Tab>
+<Tab value="Vue">
+
+```vue
+<script setup lang="ts">
+import { VerifyWidget } from "@cubis/verifyme/vue"
+</script>
+
+<template>
+  <VerifyWidget :token="token" @success="({ proof }) => complete(proof)" />
+</template>
+```
+
+</Tab>
+<Tab value="HTML">
+
+```html
+<script src="https://verifyme.cubis.tech/widget/v1/loader.js" async></script>
+<verifyme-widget id="verify" token="vw_…"></verifyme-widget>
+<script>
+  verify.addEventListener("verifyme-success", (e) => complete(e.detail.proof))
+</script>
+```
+
+</Tab>
+</Tabs>
+
+More frameworks, modals and options: [Frameworks](/docs/widget/frameworks).
+Add `frame-src https://verifyme.cubis.tech` to your Content-Security-Policy.
+
+</Step>
+<Step>
+
+### Redeem the proof (server)
+
+```ts title="app/api/verify/complete/route.ts"
+export async function POST(req: Request) {
+  const user = await requireUser(req)
+  const { proof } = await req.json()
+
+  const v = await verifyme.widget.redeem(proof) // throws if invalid, used or expired
+
+  // The proof must belong to *this* user's session.
+  if (v.session_id !== (await loadForUser(user.id)) || v.client_reference !== user.id) {
+    return Response.json({ verified: false }, { status: 403 })
+  }
+  await markPhoneVerified(user.id, v.target)
+  return Response.json({ verified: true })
+}
+```
+
+A proof is single-use, valid 5 minutes, and bound to your business and mode.
+
+</Step>
+</Steps>
+
+<Callout type="warn" title="The browser's onSuccess is only a hint">
+Anyone can call your page's success handler. Only a proof redeemed by your
+server means verified.
+</Callout>
+
+## Limits
+
+5 wrong codes burn a code; 15 checks per session; up to 3 resends, 30 s apart.
+A refused resend (throttle, outage) does not use one up.
+
+## Events and errors
+
+`onError` / `verifyme-error` receive `{ code, message }`:
+
+| `code` | Meaning | What to do |
+| --- | --- | --- |
+| `invalid_code` | Wrong digits, attempts remain | Nothing — the widget asks again |
+| `code_spent` | That code is used up | The widget offers a resend |
+| `session_expired` · `session_invalid` · `too_many_checks` | Session over | Create a new session |
+| `rate_limited` | Throttled | Wait and retry |
+| `load_timeout` · `load_failed` | Frame or script did not load | Check CSP `frame-src` / network |

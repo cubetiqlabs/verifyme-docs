@@ -1,0 +1,87 @@
+---
+title: Webhooks
+description: Get a signed server-to-server callback when a widget verification succeeds.
+icon: Webhook
+---
+
+Webhooks are optional — [redeeming the proof](/docs/widget#redeem-the-proof-server)
+is the reliable path. Use a webhook when a backend job, not the user's request,
+should react.
+
+## Setup
+
+In **Console → Widget → Setup**, set a callback URL (public https) and generate
+the signing secret (`whsec_…`, shown once). A session can override the URL with
+`callback_url`.
+
+## Payload
+
+```http
+POST /your/webhook
+X-Verifyme-Event: verification.succeeded
+X-Verifyme-Delivery: 5b0c…            # same across retries — deduplicate on it
+X-Verifyme-Signature: t=1767225600,v1=9f86d0…
+
+{"event":"verification.succeeded","session_id":"…","verification_id":"…",
+ "business_id":"…","mode":"live","target":"+855…","client_reference":"user_123",
+ "verified_at":"2026-01-01T00:00:00Z"}
+```
+
+## Verify the signature
+
+`v1 = HMAC-SHA256(secret, t + "." + rawBody)`. Always use the **raw** body.
+
+<Tabs items={['SDK', 'Node', 'Python']}>
+<Tab value="SDK">
+
+```ts
+import { parseWebhook, type WidgetCallbackEvent } from "@cubis/verifyme"
+
+export async function POST(req: Request) {
+  const event = await parseWebhook<WidgetCallbackEvent>({
+    payload: await req.text(),
+    signature: req.headers.get("x-verifyme-signature") ?? "",
+    secret: process.env.VERIFYME_WEBHOOK_SECRET!,
+  }) // throws on a bad or older-than-5-minutes signature
+  await markVerified(event.client_reference, event.target)
+  return new Response(null, { status: 204 })
+}
+```
+
+</Tab>
+<Tab value="Node">
+
+```js
+import crypto from "node:crypto"
+
+export function verifyWebhook(raw, header, secret) {
+  const p = Object.fromEntries(header.split(",").map((x) => x.split("=")))
+  if (Math.abs(Date.now() / 1000 - Number(p.t)) > 300) return false
+  const want = crypto.createHmac("sha256", secret).update(p.t + "." + raw).digest("hex")
+  const a = Buffer.from(want), b = Buffer.from(p.v1 ?? "")
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+import hmac, hashlib, time
+
+def verify_webhook(raw: bytes, header: str, secret: str) -> bool:
+    p = dict(x.split("=", 1) for x in header.split(","))
+    if abs(time.time() - int(p["t"])) > 300:
+        return False
+    want = hmac.new(secret.encode(), p["t"].encode() + b"." + raw, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, p.get("v1", ""))
+```
+
+</Tab>
+</Tabs>
+
+## Delivery
+
+Any `2xx` counts as delivered. Failures retry at +5 s and +30 s; redirects are
+never followed. Respond fast and do slow work in a queue. For local
+development use a tunnel, or skip webhooks and redeem.

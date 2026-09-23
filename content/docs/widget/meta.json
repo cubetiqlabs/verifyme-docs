@@ -1,0 +1,5 @@
+{
+  "title": "Widget",
+  "icon": "PanelsTopLeft",
+  "pages": ["index", "frameworks", "customize", "mobile"]
+}
