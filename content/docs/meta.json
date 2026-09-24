@@ -10,6 +10,7 @@
     "verify-api",
     "webhooks",
     "testing",
+    "firewall",
     "---Reference---",
     "sdk",
     "errors",

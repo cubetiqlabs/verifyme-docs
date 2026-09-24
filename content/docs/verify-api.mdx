@@ -5,11 +5,12 @@ icon: Send
 ---
 
 Use this when you want your own code-entry form. Two calls, both from your
-server with the API key.
+server with the API key. The curl examples read the key from
+`$VERIFYME_API_KEY`.
 
 ## Send
 
-<Tabs items={['SDK', 'HTTP']}>
+<Tabs items={['SDK', 'curl', 'HTTP']}>
 <Tab value="SDK">
 
 ```ts
@@ -20,6 +21,18 @@ const { token, exp } = await verifyme.send({
   timeout: 300, // seconds, 10–300, default 60
 })
 ```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST https://verifyme.cubis.tech/api/v1/verify \
+  -H "x-api-key: $VERIFYME_API_KEY" -H "content-type: application/json" \
+  -d '{"target":"+85512345678","provider":"sms","length":6,"timeout":300}'
+```
+
+Email works the same way — `"target":"ann@example.com","provider":"email"` —
+and a saved template is `"template_id":"sign-in"`.
 
 </Tab>
 <Tab value="HTTP">
@@ -51,7 +64,7 @@ never in the browser, a URL or a log.
 
 ## Check
 
-<Tabs items={['SDK', 'HTTP']}>
+<Tabs items={['SDK', 'curl', 'HTTP']}>
 <Tab value="SDK">
 
 ```ts
@@ -60,6 +73,15 @@ const { success } = await verifyme.check({ token, code })
 
 `success: false` for a wrong, spent or expired code. Anything else — bad key,
 firewall, rate limit, outage — throws a `VerifymeError`.
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST https://verifyme.cubis.tech/api/v1/verify/check \
+  -H "x-api-key: $VERIFYME_API_KEY" -H "content-type: application/json" \
+  -d '{"token":"'"$TOKEN"'","code":"123456"}'
+```
 
 </Tab>
 <Tab value="HTTP">
@@ -83,6 +105,27 @@ returns the same message, so nothing leaks about why.
 
 `GET /api/v1/verify/:token` (`verifyme.status(token)`) returns
 `{ status, target, created_at }` without spending an attempt.
+
+```bash
+curl https://verifyme.cubis.tech/api/v1/verify/$TOKEN \
+  -H "x-api-key: $VERIFYME_API_KEY"
+```
+
+## When a send is refused
+
+A `403` means the [firewall](/docs/firewall) stopped the send — one of your
+rules, or AI detection. A `429` with `Retry-After` is a rate or send limit.
+Either way nothing was delivered and nothing is charged; the response's
+`trace_id` finds the matching row in **Console → Audit logs**. For example,
+with AI detection enforcing, a number no operator issues:
+
+```bash
+curl -i -X POST https://verifyme.cubis.tech/api/v1/verify \
+  -H "x-api-key: $VERIFYME_API_KEY" -H "content-type: application/json" \
+  -d '{"target":"+85511111111"}'
+# HTTP/2 403
+# {"status":403,"detail":"This request was blocked by security rules.","trace_id":"…"}
+```
 
 ## A complete flow
 

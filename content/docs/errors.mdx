@@ -26,7 +26,7 @@ included.
 | --- | --- | --- |
 | `400` | Invalid input, or wrong/expired code | Fix the request / ask for a new code |
 | `401` | Missing or unknown API key | Check `x-api-key` |
-| `403` | Key lacks the scope, or the firewall blocked it | Check key scopes and firewall rules |
+| `403` | Key lacks the scope, or the firewall (rules or AI detection) blocked it | Check key scopes and firewall rules; the audit log shows `guard.ai_blocked` for an AI refusal |
 | `429` | Rate or send limit | Wait `Retry-After` seconds |
 | `5xx` | Our side, or every provider failed | Retry with backoff; quote the `trace_id` |
 

@@ -1,0 +1,82 @@
+---
+title: Firewall & AI detection
+description: Refuse fraudulent, malformed and brute-force sends before they cost you anything.
+icon: ShieldCheck
+---
+
+Every send passes three layers, in order. Each one only sees what the one
+before let through, and a refused send is never delivered or charged.
+
+| Layer | Decides on | Where |
+| --- | --- | --- |
+| **Rules** | Caller IP, country, user agent; destination email, domain, number, prefix, carrier, pattern | **Console → Firewall → Rules** |
+| **Send limits** | How many sends per destination, IP, prefix or carrier in a window | **Console → Firewall → Send limits** |
+| **AI detection** (Pro) | Invalid destinations, brute-force bursts and abuse patterns, judged by Jev | **Console → Firewall → AI detection** |
+
+The firewall has three modes: **Enforce** refuses with `403`, **Monitor** only
+records what it would have refused (`guard.would_block` in the audit log), and
+**Off**. Start new rules in Monitor.
+
+## Pattern rules
+
+When a prefix is not precise enough, match the destination with a regular
+expression. Patterns use RE2 syntax, which runs in linear time. They are matched
+against the **canonical** target:
+
+- a phone number in E.164 (`+85512345678`), whatever the caller sent;
+- an email address in lower case, without its `+tag` (`ann@example.com`).
+
+| Goal | Kind | Action | Pattern |
+| --- | --- | --- | --- |
+| Accept only 8–9 digit Cambodian numbers | Phone pattern | Allow | `^\+855\d{8,9}$` |
+| Accept only North American numbers | Phone pattern | Allow | `^\+1\d{10}$` |
+| Refuse numbers too short to exist | Phone pattern | Deny | `^\+\d{7,9}$` |
+| Refuse throwaway mail domains | Email pattern | Deny | `@(mailinator\|tempmail)\.` |
+| Refuse machine-made local parts | Email pattern | Deny | `^[a-z0-9]{24,}@` |
+
+Deny always wins. Once a destination group has **any** allow rule, a phone
+(or email) must match one of the allow rules to be sent. Use
+**Firewall → Test a request** to try a target before you save.
+
+## AI detection
+
+AI detection is available on the **Pro** plan once your platform has it switched
+on. Turn it on in **Firewall → AI detection**. Start in **Monitor**, read what it
+flags, then switch to **Enforce**.
+
+It works in two stages, and the cheap stage runs first:
+
+1. **Free local checks**, with no model call:
+   - a destination that cannot be real: malformed, too short, a subscriber number
+     that is one repeated digit or a straight run (`1111111`, `1234567`), or an email
+     domain with no mail server;
+   - brute force: too many sends to one destination, from one IP, or into one
+     10,000-number range within ten minutes.
+2. **Jev**: [TypeSafe](https://typesafe.ai)'s decision model judges
+   the rest from the destination, the caller (IP, country, user agent) and
+   recent activity. It tells SMS pumping, enumeration, bots, disposable addresses
+   and harassment apart from a genuine user.
+
+To keep costs down, a destination that verified successfully is trusted for 30
+days, and a verdict is reused for ten minutes for the same destination and
+caller. If Jev is slow or unreachable, the send goes ahead: your rules and send
+limits still apply.
+
+Refusals appear in **Firewall → Overview** and in the audit log as
+`guard.ai_blocked`. In Monitor mode they appear as `guard.ai_would_block`. Both
+carry the request's `trace_id`.
+
+### Smart routing with AI
+
+A routing rule with the **AI (Jev)** strategy lets Jev choose which provider in
+the rule delivers first, based on the destination's country, carrier or mail
+domain and each provider's cost, health and latency. Jev can only reorder the
+providers you listed, and never puts an unhealthy one first. Failover still
+walks the rest of the list. When AI detection is unavailable, the rule behaves
+like **Cheapest first**.
+
+### Your own key
+
+A business can add its own TypeSafe API key under **AI detection**. That key is
+used instead of the platform's, and calls are billed to your TypeSafe account.
+Saving a key turns on Monitor if AI detection was off.
