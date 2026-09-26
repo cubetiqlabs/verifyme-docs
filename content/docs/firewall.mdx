@@ -38,6 +38,18 @@ Deny always wins. Once a destination group has **any** allow rule, a phone
 (or email) must match one of the allow rules to be sent. Use
 **Firewall → Test a request** to try a target before you save.
 
+## Fraud Shield
+
+Fraud Shield stops SMS pumping without any rules. If fewer than 20% of at
+least 30 codes sent to a number range (such as `+85512…`) in the last hour are
+verified, sends to that range pause for an hour. Your API gets `403` for those
+sends. Numbers that have verified before still get through.
+
+Change the percentage, or set it to 0 to turn the shield off, in
+**Firewall → Fraud Shield**. The same page lists paused ranges and lets you
+resume one. The shield follows the firewall mode, so in **Monitor** it only
+logs what it would have paused.
+
 ## AI detection
 
 AI detection is available on the **Pro** plan once your platform has it switched
