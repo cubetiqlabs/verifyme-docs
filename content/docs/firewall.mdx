@@ -17,6 +17,24 @@ The firewall has three modes: **Enforce** refuses with `403`, **Monitor** only
 records what it would have refused (`guard.would_block` in the audit log), and
 **Off**. Start new rules in Monitor.
 
+## End users behind your server
+
+When your server calls `send()` for a user, pass who they are so caller
+rules, per-IP send limits and AI detection judge them rather than your server:
+
+```ts
+await verifyme.send({
+  target: "+85512345678",
+  client: { ip: userIp, user_agent: req.headers.get("user-agent") ?? undefined },
+})
+```
+
+`userIp` must come from your own trusted proxy setup — never a raw
+`X-Forwarded-For`. Rules scoped to **End users** run on it; rules scoped to
+**API** still judge your server, so forwarding only adds checks. A private or
+loopback address is ignored. The [Better Auth plugin](/docs/integrations#better-auth)
+does this for you.
+
 ## Pattern rules
 
 When a prefix is not precise enough, match the destination with a regular

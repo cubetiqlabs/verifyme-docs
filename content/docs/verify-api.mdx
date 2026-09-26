@@ -59,6 +59,8 @@ content-type: application/json
 | `locale` | Message language, e.g. `es`, `pt-BR`. Omitted, a phone number's country picks it |
 | `method` | `code` (default) or `link` — see [Magic links](#magic-links) |
 | `code` | Deliver your own code instead — see [Integrations](/docs/integrations) |
+| `send_only` | With `code`: deliver without tracking; the verification closes as `sent` |
+| `client` | `{ ip, user_agent }` of the end user you send for — see [Firewall](/docs/firewall#end-users-behind-your-server) |
 
 <Callout type="warn">
 The `token` is a credential. Keep it on the server (session, cache, DB row) —
