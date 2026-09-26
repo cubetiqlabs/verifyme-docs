@@ -8,10 +8,12 @@
     "---Integrate---",
     "widget",
     "verify-api",
+    "integrations",
     "webhooks",
     "testing",
     "firewall",
     "---Reference---",
+    "api-reference",
     "sdk",
     "errors",
     "production"

@@ -38,6 +38,14 @@ Deny always wins. Once a destination group has **any** allow rule, a phone
 (or email) must match one of the allow rules to be sent. Use
 **Firewall → Test a request** to try a target before you save.
 
+## Countries
+
+**Firewall → Countries** lists every country with its last 30 days of sends,
+verification rate and cost. Switch on the countries you serve and every other
+destination is refused with `403` before it costs anything — the simplest
+defence against toll fraud. Each mode has its own list; a new business starts
+with only the country it signed up from, in live mode, and test mode open.
+
 ## Fraud Shield
 
 Fraud Shield stops SMS pumping without any rules. If fewer than 20% of at

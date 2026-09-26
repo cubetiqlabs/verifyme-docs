@@ -30,6 +30,13 @@ icon: ListChecks
 - [ ] A live profile for every channel you use, and a default for each.
 - [ ] A second provider and a [routing](/docs/concepts#routing) rule for failover.
 - [ ] Send limits by prefix or country to cap SMS-pumping fraud.
+- [ ] [Countries](/docs/firewall#countries) switched on for where your users
+      are — new businesses start with only the country they signed up from, in
+      live mode.
+- [ ] Delivery receipts: set `VERIFYME_PUBLIC_URL` so Twilio, Vonage, Sinch,
+      Infobip and Plivo report delivery automatically; for SendGrid, Postmark
+      and Resend paste the profile's receipt URL (**Providers**, copy icon)
+      into the vendor's event webhook.
 - [ ] [Firewall](/docs/firewall) pattern rules for the number lengths you
       actually serve, and AI detection in Monitor, then Enforce (Pro).
 - [ ] Templates reviewed for every channel (brand name, code lifetime).

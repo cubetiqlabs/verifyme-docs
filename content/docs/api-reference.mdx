@@ -1,0 +1,30 @@
+---
+title: API reference
+description: The OpenAPI 3.1 description of the public API.
+icon: FileCode
+---
+
+Every public endpoint, schema and error is described in one OpenAPI 3.1 file,
+served by every deployment:
+
+```
+https://verifyme.cubis.tech/api/v1/openapi.yaml
+```
+
+Self-hosted: `https://<your host>/api/v1/openapi.yaml`.
+
+- **Import it** into Postman, Insomnia or Bruno to try the API.
+- **Generate a client** for any language:
+
+  ```bash
+  npx @openapitools/openapi-generator-cli generate \
+    -i https://verifyme.cubis.tech/api/v1/openapi.yaml -g python -o verifyme-python
+  ```
+
+  Operation ids (`sendVerification`, `checkVerification`,
+  `createWidgetSession`, …) become method names. Operations marked
+  `x-internal` are the widget frame's own; skip them in a server SDK.
+
+The API only adds optional fields and enum values within `/api/v1`, so
+generated clients must ignore unknown fields. For TypeScript, use the
+official [`@cubis/verifyme`](/docs/sdk).

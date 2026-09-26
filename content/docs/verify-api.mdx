@@ -16,7 +16,7 @@ server with the API key. The curl examples read the key from
 ```ts
 const { token, exp } = await verifyme.send({
   target: "+85512345678",
-  provider: "sms", // email | whatsapp | telegram | sms:<slug> | auto
+  provider: "sms", // email | whatsapp | telegram | voice | sms:<slug> | auto
   length: 6, // 4–8, default 4
   timeout: 300, // seconds, 10–300, default 60
 })
@@ -56,6 +56,9 @@ content-type: application/json
 | `provider` | Channel or pinned profile — see [Concepts](/docs/concepts#channels-and-providers) |
 | `template_id` | A saved template, by id or slug (`sign-in`); otherwise the channel default, then a built-in message |
 | `template` | Inline text with `{{code}}` — overrides saved templates |
+| `locale` | Message language, e.g. `es`, `pt-BR`. Omitted, a phone number's country picks it |
+| `method` | `code` (default) or `link` — see [Magic links](#magic-links) |
+| `code` | Deliver your own code instead — see [Integrations](/docs/integrations) |
 
 <Callout type="warn">
 The `token` is a credential. Keep it on the server (session, cache, DB row) —
@@ -110,6 +113,49 @@ returns the same message, so nothing leaks about why.
 curl https://verifyme.cubis.tech/api/v1/verify/$TOKEN \
   -H "x-api-key: $VERIFYME_API_KEY"
 ```
+
+## Languages
+
+Every built-in message exists in 20+ languages. Pass `locale`, or leave it
+out and a phone number's country picks one (`+55…` gets Brazilian
+Portuguese, `+855…` Khmer). Saved templates can have a language too: the
+closest match wins (`pt-BR`, then `pt`, then the template with no language).
+
+```ts
+await verifyme.send({ target: "+34600000000", locale: "es" })
+// "Tu código de verificación es 482915. Caduca en 1 min."
+```
+
+## Magic links
+
+`method: "link"` sends a sign-in link instead of a code. The link opens
+`link_url` with `verifyme_token` and `verifyme_code` added to its query; that
+page passes them to `check()`. `link_url` must be https on one of your allowed
+origins (**Console → Widget**), so a link can never point anywhere else.
+
+```ts
+await verifyme.send({
+  target: "ada@example.com",
+  provider: "email",
+  method: "link",
+  link_url: "https://app.example.com/auth/callback",
+})
+
+// On /auth/callback, server-side:
+const { success } = await verifyme.check({
+  token: url.searchParams.get("verifyme_token")!,
+  code: url.searchParams.get("verifyme_code")!,
+})
+```
+
+A saved template carries a link with `{{link}}`; one without it falls back to
+the built-in link message.
+
+## Voice
+
+`provider: "voice"` calls the number and reads the code twice, digit by digit,
+in the message's language — the fallback where SMS does not arrive. Add a
+Twilio Voice profile under **Providers → Voice**.
 
 ## When a send is refused
 

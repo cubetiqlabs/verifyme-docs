@@ -1,0 +1,59 @@
+---
+title: Auth platforms
+description: Keep Supabase or Better Auth; let Verifyme deliver their codes.
+icon: Plug
+---
+
+Your auth platform keeps generating and checking its codes. Verifyme delivers
+them through your providers, routing, firewall and send limits, and records
+every send in Verifications and Analytics. Caller-supplied codes are billed as
+sends and cannot be checked with `check()`, because your platform does that.
+
+## Supabase
+
+Supabase calls a hook with each code it generates.
+
+1. In Supabase, open **Authentication → Hooks**, add a **Send SMS** (or
+   **Send Email**) hook of type HTTPS, and generate its secret.
+2. In Verifyme, open **Console → Integrations → Connect**, choose the hook and
+   paste the secret.
+3. Copy the hook URL it shows back into Supabase.
+
+Calls are authenticated by the Standard Webhooks signature Supabase sends;
+anything unsigned, stale or re-signed is refused. Phone codes go in the
+language of the number's country.
+
+## Better Auth
+
+```ts title="auth.ts"
+import { betterAuth } from "better-auth"
+import { phoneNumber, emailOTP } from "better-auth/plugins"
+import { Verifyme } from "@cubis/verifyme"
+import { verifymeSender } from "@cubis/verifyme/better-auth"
+
+const send = verifymeSender(new Verifyme({ apiKey: process.env.VERIFYME_API_KEY! }))
+
+export const auth = betterAuth({
+  plugins: [
+    phoneNumber({ sendOTP: send.sendOTP }),
+    emailOTP({ sendVerificationOTP: send.sendVerificationOTP }),
+  ],
+})
+```
+
+Options: `phoneProvider` (default `"sms"`, e.g. `"whatsapp"`), `emailProvider`
+(default `"email"`) and `locale`.
+
+## Any other platform
+
+Send the platform's code with `code`:
+
+```ts
+await verifyme.send({ target: "+14155550100", code: "482915" })
+```
+
+```bash
+curl -X POST https://verifyme.cubis.tech/api/v1/verify \
+  -H "x-api-key: $VERIFYME_API_KEY" -H "content-type: application/json" \
+  -d '{"target":"+14155550100","code":"482915"}'
+```
