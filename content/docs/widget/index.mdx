@@ -64,6 +64,10 @@ Options: `provider` (`sms` default, `email`, `whatsapp`, `telegram`),
 `length` (4–8, default 6), `timeout` (10–300 s, default 300), `template`,
 `callback_url`. The widget token lives 15 minutes.
 
+On an email send, the session's `origin` also becomes the `OTP-Token` header
+(draft-goto-otp-token) so a password manager or browser can hand the code to
+that page; `"native"` sessions send no header.
+
 </Step>
 <Step>
 

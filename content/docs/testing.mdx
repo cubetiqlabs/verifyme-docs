@@ -9,7 +9,7 @@ bills, and gives you three ways to get the code:
 
 | Approach | Setup | Result |
 | --- | --- | --- |
-| `provider: "test:header"` | none | Nothing is sent; the message comes back in the `X-Verify-Response` header |
+| `provider: "test:header"` | none | Nothing is sent; the message comes back in the `X-Verify-Response` header (an email target with `origin` also returns the `OTP-Token` value in `X-Verify-OTP-Token`) |
 | **Test targets** | add a number/email + fixed code in **Console → Testing & limits** | That target always uses its code; nothing is sent |
 | Any provider | a test profile | Delivered for real; the message is also shown in **Console → Verifications** |
 

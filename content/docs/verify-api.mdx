@@ -58,6 +58,7 @@ content-type: application/json
 | `template` | Inline text with `{{code}}` — overrides saved templates |
 | `locale` | Message language, e.g. `es`, `pt-BR`. Omitted, a phone number's country picks it |
 | `method` | `code` (default) or `link` — see [Magic links](#magic-links) |
+| `origin` | Email only. Origin the code is bound to, sent as the `OTP-Token` header — see [Origin-bound email codes](#origin-bound-email-codes) |
 | `code` | Deliver your own code instead — see [Integrations](/docs/integrations) |
 | `send_only` | With `code`: deliver without tracking; the verification closes as `sent` |
 | `client` | `{ ip, user_agent }` of the end user you send for — see [Firewall](/docs/firewall#end-users-behind-your-server) |
@@ -152,6 +153,34 @@ const { success } = await verifyme.check({
 
 A saved template carries a link with `{{link}}`; one without it falls back to
 the built-in link message.
+
+## Origin-bound email codes
+
+Pass `origin` on an email send and the message also carries the machine-readable
+header from [draft-goto-otp-token](https://datatracker.ietf.org/doc/draft-goto-otp-token/):
+
+```
+OTP-Token: "482915"; origin="https://app.example.com"
+```
+
+A password manager or browser can read that header and hand the code to the
+origin that asked for it, instead of making the user copy it from the email.
+
+```ts
+await verifyme.send({
+  target: "ada@example.com",
+  provider: "email",
+  origin: "https://app.example.com",
+})
+```
+
+The value is canonicalized (lowercase, default port omitted); plain HTTP is
+refused except on loopback, as are paths and opaque origins. The widget sets
+it from the framed page automatically, and `native` sessions send no header.
+Without `origin` no header is sent — never a guessed one. Some relays strip
+custom headers; the email still delivers normally, it just loses the binding.
+With a test key, `provider: "test:header"` and an email target return the exact
+value in `X-Verify-OTP-Token`.
 
 ## Voice
 
