@@ -31,7 +31,7 @@ X-Verifyme-Signature: t=1767225600,v1=9f86d0…
 
 `v1 = HMAC-SHA256(secret, t + "." + rawBody)`. Always use the **raw** body.
 
-<Tabs items={['SDK', 'Node', 'Python']}>
+<Tabs items={['SDK', 'Go SDK', 'Node', 'Python']}>
 <Tab value="SDK">
 
 ```ts
@@ -47,6 +47,25 @@ export async function POST(req: Request) {
   return new Response(null, { status: 204 })
 }
 ```
+
+</Tab>
+<Tab value="Go SDK">
+
+```go
+raw, err := verifyme.VerifyHTTPRequest(r, os.Getenv("VERIFYME_WEBHOOK_SECRET"), nil)
+if err != nil { // a bad or older-than-5-minutes signature
+	http.Error(w, "invalid webhook", http.StatusUnauthorized)
+	return
+}
+
+var event verifyme.WidgetCallbackEvent
+if err := json.Unmarshal(raw, &event); err != nil {
+	http.Error(w, "invalid JSON", http.StatusBadRequest)
+	return
+}
+```
+
+Full handler in [Go SDK](/docs/sdk-go#verify-webhooks).
 
 </Tab>
 <Tab value="Node">
