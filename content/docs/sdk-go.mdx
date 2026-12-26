@@ -1,0 +1,205 @@
+---
+title: Go SDK
+description: The official Go SDK — send, check, handle errors and verify webhooks from a Go server.
+icon: Package
+---
+
+```bash
+go get github.com/cubetiqlabs/verifyme-sdk-go
+```
+
+Standard library only, no other dependencies. Needs Go 1.27.4 or newer. The
+package name is `verifyme`. It is server-side only: the API key never belongs in
+an app you ship to users.
+
+## Client
+
+```go
+import verifyme "github.com/cubetiqlabs/verifyme-sdk-go"
+
+client, err := verifyme.NewFromEnv() // reads VERIFYME_API_KEY and VERIFYME_URL
+if err != nil {
+	log.Fatal(err) // no API key, or a malformed URL
+}
+```
+
+Or pass the key and options yourself:
+
+```go
+client, err := verifyme.New(apiKey,
+	verifyme.WithBaseURL("https://verifyme.cubis.tech"), // or your instance
+	verifyme.WithTimeout(15*time.Second),                // per request
+)
+```
+
+Create one client and reuse it. It is safe to share across goroutines.
+
+| Method | Does |
+| --- | --- |
+| `Send(ctx, SendInput)` | Send a code → `Token`, `Exp`, `TraceID` |
+| `Check(ctx, CheckInput)` | → `Success`, `Message` |
+| `Status(ctx, token)` | → `Status`, `Target`, `CreatedAt` |
+| `Widget.CreateSession(ctx, input)` | → `SessionID`, `WidgetToken`, `ExpiresAt` |
+| `Widget.Redeem(ctx, proof)` | → `Verified`, `SessionID`, `Target`, `ClientReference`, … |
+| `OTP.Generate(ctx, input)` / `OTP.Verify(ctx, input)` | TOTP (authenticator apps) |
+| `BotAuth.Create(ctx, input)` / `BotAuth.State(ctx, state)` | Telegram bot and QR code sign-in |
+
+Every method takes a `context.Context` first, for cancellation and deadlines.
+
+## Send a code
+
+```go
+sent, err := client.Send(ctx, verifyme.SendInput{
+	Target:   "+85512345678", // E.164 phone, or an email with ProviderEmail
+	Provider: verifyme.ProviderSMS,
+	Length:   6,   // 4–8, default 4
+	Timeout:  300, // seconds, 10–300, default 60
+	Client: &verifyme.ClientInfo{ // the end user, not your server
+		IP:        userIP,
+		UserAgent: r.UserAgent(),
+	},
+})
+if err != nil {
+	return err
+}
+// Store sent.Token server-side (session, cache). Never send it to the browser.
+```
+
+Only `Target` is required. `Client` lets the
+[firewall](/docs/firewall#end-users-behind-your-server) judge the user instead of
+your server; `userIP` must come from your own trusted proxy setup. The other
+fields match the [Verify API](/docs/verify-api#send): `TemplateID`, `Locale`,
+`Method`, `LinkURL`, `Code`, `SendOnly` and so on.
+
+## Check it
+
+```go
+result, err := client.Check(ctx, verifyme.CheckInput{
+	Token: token,
+	Code:  userInput,
+})
+if err != nil {
+	return err // bad key, firewall, rate limit or outage
+}
+if !result.Success {
+	return errWrongCode // wrong, spent or expired
+}
+// mark the phone as verified
+```
+
+<Callout type="warn">
+A wrong code is not an `error`. Always look at `result.Success`: a nil `err` only
+means Verifyme answered.
+</Callout>
+
+An empty `Token` or `Code` does return an error, before any request is made.
+
+## Read the status
+
+```go
+status, err := client.Status(ctx, token)
+if err != nil {
+	return err
+}
+if status.Status == verifyme.StatusVerified {
+	log.Printf("%s is verified", status.Target)
+}
+```
+
+This doesn't spend an attempt. `Status` is `StatusPending`, `StatusVerified`,
+`StatusExpired`, `StatusFailed`, or `StatusSent` for a `SendOnly` code. The API
+key needs the `read` scope.
+
+## Errors
+
+API and network failures are a `*verifyme.Error`. Unwrap it with `AsError`:
+
+```go
+_, err := client.Send(ctx, input)
+if errors.Is(err, verifyme.ErrInvalidInput) {
+	return err // a required field is empty; nothing was sent
+}
+if apiErr, ok := verifyme.AsError(err); ok {
+	log.Printf("status=%d trace=%s: %s", apiErr.Status, apiErr.TraceID, apiErr.Message)
+	if apiErr.IsStatus(http.StatusTooManyRequests) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(apiErr.RetryAfter.Seconds())))
+	}
+}
+```
+
+| Field or method | Holds |
+| --- | --- |
+| `Status` | 400, 401, 403, 429, 5xx, or 0 when no usable API response came back |
+| `Message` | The API's `detail` |
+| `RetryAfter` | A `time.Duration`, on 429 |
+| `TraceID` | Paste into the console to find the request |
+| `Problem` | The parsed [problem body](/docs/errors), or nil |
+| `Retryable()` | True for 429, 5xx and status 0 |
+
+Status 0 also covers mistakes a retry can't fix, so test for `ErrInvalidInput`
+and `ErrInvalidConfig` before trusting `Retryable()`. After a timeout the code
+may already have gone out, and retrying `Send` can deliver a second one.
+
+## Verify webhooks
+
+`VerifyHTTPRequest` reads the raw body, checks `X-Verifyme-Signature` and returns
+the verified bytes. It refuses signatures older than 5 minutes and bodies over
+1 MiB.
+
+```go title="main.go"
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+
+	verifyme "github.com/cubetiqlabs/verifyme-sdk-go"
+)
+
+func main() {
+	secret := os.Getenv("VERIFYME_WEBHOOK_SECRET") // whsec_…
+	if secret == "" {
+		log.Fatal("VERIFYME_WEBHOOK_SECRET is required")
+	}
+
+	http.HandleFunc("POST /webhooks/verifyme", func(w http.ResponseWriter, r *http.Request) {
+		raw, err := verifyme.VerifyHTTPRequest(r, secret, nil)
+		if err != nil {
+			http.Error(w, "invalid webhook", http.StatusUnauthorized)
+			return
+		}
+
+		var event verifyme.WidgetCallbackEvent
+		if err := json.Unmarshal(raw, &event); err != nil {
+			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+
+		if event.Event == verifyme.EventVerificationSucceeded {
+			log.Printf("verified %s for %s", event.Target, event.ClientReference)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+```
+
+Already have the raw body, for example from another router? Verify and decode it
+in one call:
+
+```go
+event, err := verifyme.ParseWidgetCallbackEvent(verifyme.VerifyWebhookInput{
+	Payload:   rawBody, // the exact bytes received, before any JSON parsing
+	Signature: r.Header.Get(verifyme.WebhookSignatureHeader),
+	Secret:    secret,
+})
+if err != nil { // ErrInvalidSignature or ErrInvalidPayload
+	http.Error(w, "invalid webhook", http.StatusUnauthorized)
+	return
+}
+```
+
+See [Webhooks](/docs/webhooks) for setup, the payload and retries.
