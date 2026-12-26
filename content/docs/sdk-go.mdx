@@ -42,9 +42,10 @@ Create one client and reuse it. It is safe to share across goroutines.
 | `Widget.CreateSession(ctx, input)` | → `SessionID`, `WidgetToken`, `ExpiresAt` |
 | `Widget.Redeem(ctx, proof)` | → `Verified`, `SessionID`, `Target`, `ClientReference`, … |
 | `OTP.Generate(ctx, input)` / `OTP.Verify(ctx, input)` | TOTP (authenticator apps) |
-| `BotAuth.Create(ctx, input)` / `BotAuth.State(ctx, state)` | Telegram bot and QR code sign-in |
 
 Every method takes a `context.Context` first, for cancellation and deadlines.
+`OTP.Verify` accepts 6-digit, 30-second codes, so leave `Period` and `Digits`
+unset in `OTP.Generate`.
 
 ## Send a code
 
@@ -106,9 +107,9 @@ if status.Status == verifyme.StatusVerified {
 }
 ```
 
-This doesn't spend an attempt. `Status` is `StatusPending`, `StatusVerified`,
-`StatusExpired`, `StatusFailed`, or `StatusSent` for a `SendOnly` code. The API
-key needs the `read` scope.
+This doesn't spend an attempt. `Target` comes back masked. `Status` is
+`StatusPending`, `StatusVerified`, `StatusExpired`, `StatusFailed`, or
+`StatusSent` for a `SendOnly` code. The API key needs the `read` scope.
 
 ## Errors
 
@@ -129,16 +130,15 @@ if apiErr, ok := verifyme.AsError(err); ok {
 
 | Field or method | Holds |
 | --- | --- |
-| `Status` | 400, 401, 403, 429, 5xx, or 0 when no usable API response came back |
+| `Status` | 400, 401, 403, 429, 5xx, or 0 when there was no response |
 | `Message` | The API's `detail` |
 | `RetryAfter` | A `time.Duration`, on 429 |
 | `TraceID` | Paste into the console to find the request |
 | `Problem` | The parsed [problem body](/docs/errors), or nil |
-| `Retryable()` | True for 429, 5xx and status 0 |
+| `Retryable()` | True for 429, 5xx, network failures and timeouts |
 
-Status 0 also covers mistakes a retry can't fix, so test for `ErrInvalidInput`
-and `ErrInvalidConfig` before trusting `Retryable()`. After a timeout the code
-may already have gone out, and retrying `Send` can deliver a second one.
+After a timeout the code may already have gone out, so retrying `Send` can
+deliver a second one.
 
 ## Verify webhooks
 
